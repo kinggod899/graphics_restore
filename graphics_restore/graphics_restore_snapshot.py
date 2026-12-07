@@ -1,13 +1,12 @@
-"""读「降低游戏画质」留下的全局原始档位快照。
+"""读「自动简繁切换」或「降低游戏画质」留下的全局原始设置快照。
 
-快照文件是 plugin_data/graphics_low/graphics_low_snapshot.yml，不带实例目录。
-旧版本写在 config/graphics_low_snapshot.yml，新位置找不到时回落到那里。
-这里不 import 降画质插件的模块，因为两个插件是各自独立的包、
-分开安装，跨插件 import 会在只装恢复画质时直接崩掉。
-直接按约定的路径打开同一个文件即可。
+快照读取顺序：
+1. plugin_data/auto_language_switch/snapshot.yml（自动简繁切换）
+2. plugin_data/graphics_low/graphics_low_snapshot.yml（降低游戏画质）
+3. config/graphics_low_snapshot.yml（旧版本降画质兼容路径）
 
-文件不存在（没装降画质插件、或从没跑过）时读到的都是空串，
-调用方据此回落到兜底档位。
+若「自动简繁切换」与「降低游戏画质」的新版快照同时存在且均有效，
+取文件修改时间较新的一份；都不存在时回落到兜底配置。
 """
 
 from __future__ import annotations
@@ -17,21 +16,72 @@ from pathlib import Path
 from one_dragon.base.config.yaml_operator import YamlOperator
 from one_dragon.utils import os_utils
 
+LANG_SWITCH_APP_ID: str = 'auto_language_switch'
+LANG_SWITCH_FILE_NAME: str = 'snapshot.yml'
+
 LOW_APP_ID: str = 'graphics_low'
 FILE_NAME: str = 'graphics_low_snapshot.yml'
 LEGACY_DIR: str = 'config'  # 旧版本存放快照的目录，相对一条龙工作目录
 
 
 class LowSnapshotReader(YamlOperator):
-    """只读地打开降画质的快照文件。"""
+    """只读地打开前置插件记录的快照文件。"""
 
-    def __init__(self, low_data_dir: Path) -> None:
-        path = Path(low_data_dir) / FILE_NAME
+    def __init__(
+        self,
+        low_data_dir: Path | None = None,
+        lang_switch_data_dir: Path | None = None,
+    ) -> None:
+        self.source_label: str = ''
+        selected_path, selected_label = self._pick_snapshot_path(
+            low_data_dir=low_data_dir,
+            lang_switch_data_dir=lang_switch_data_dir,
+        )
+        self.source_label = selected_label
+        YamlOperator.__init__(self, str(selected_path))
+
+    @staticmethod
+    def _has_valid_content(path: Path) -> bool:
         if not path.is_file():
-            legacy_path = Path(os_utils.get_path_under_work_dir(LEGACY_DIR, FILE_NAME))
-            if legacy_path.is_file():
-                path = legacy_path
-        YamlOperator.__init__(self, str(path))
+            return False
+        op = YamlOperator(str(path))
+        return bool(op.get('original_fps', '') or op.get('original_language', ''))
+
+    @classmethod
+    def _pick_snapshot_path(
+        cls,
+        low_data_dir: Path | None,
+        lang_switch_data_dir: Path | None,
+    ) -> tuple[Path, str]:
+        candidates: list[tuple[str, Path]] = []
+
+        if lang_switch_data_dir is not None:
+            candidates.append(('自动简繁切换', Path(lang_switch_data_dir) / LANG_SWITCH_FILE_NAME))
+        elif low_data_dir is not None:
+            candidates.append(('自动简繁切换', Path(low_data_dir).parent / LANG_SWITCH_APP_ID / LANG_SWITCH_FILE_NAME))
+
+        if low_data_dir is not None:
+            candidates.append(('降低游戏画质', Path(low_data_dir) / FILE_NAME))
+
+        legacy_path = Path(os_utils.get_path_under_work_dir(LEGACY_DIR, FILE_NAME))
+        candidates.append(('降低游戏画质', legacy_path))
+
+        valid_entries: list[tuple[float, str, Path]] = []
+        for label, path in candidates:
+            if cls._has_valid_content(path):
+                valid_entries.append((path.stat().st_mtime, label, path))
+
+        if valid_entries:
+            valid_entries.sort(key=lambda item: item[0], reverse=True)
+            _, best_label, best_path = valid_entries[0]
+            return best_path, best_label
+
+        default_path = (
+            Path(low_data_dir) / FILE_NAME
+            if low_data_dir is not None
+            else legacy_path
+        )
+        return default_path, ''
 
     @property
     def original_fps(self) -> str:
@@ -50,12 +100,13 @@ class LowSnapshotReader(YamlOperator):
 
     @property
     def original_font(self) -> str:
-        """原始字体选项，空串表示没有记录。
-
-        降画质插件切到「其他」页之后才补记这一项，所以老版本留下的快照里可能没有它，
-        那时即使 has_snapshot 为 True，original_font 也还是空串。
-        """
+        """原始字体选项，空串表示没有记录。"""
         return self.get('original_font', '')
+
+    @property
+    def original_language(self) -> str:
+        """原始游戏语言，空串表示没有记录。"""
+        return self.get('original_language', '')
 
     @property
     def snapshot_date(self) -> str:
@@ -63,6 +114,11 @@ class LowSnapshotReader(YamlOperator):
         return self.get('snapshot_date', '')
 
     @property
-    def has_snapshot(self) -> bool:
-        """是否有可用的原始档位记录。"""
+    def has_graphics_snapshot(self) -> bool:
+        """是否存在画质原始记录（用于区分旧快照和纯语言快照）。"""
         return self.original_fps != ''
+
+    @property
+    def has_snapshot(self) -> bool:
+        """是否有可用的原始设置记录（画质或语言任一非空）。"""
+        return self.original_fps != '' or self.original_language != ''

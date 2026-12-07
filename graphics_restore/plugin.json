@@ -1,11 +1,9 @@
 {
   "id": "graphics_restore",
   "name": "恢复游戏画质",
-  "summary": "把帧率、渲染精度、抗锯齿和字体选项恢复成「降低游戏画质」记录的原始档位，没有记录时用兜底档位，也可以改成只用兜底档位。",
-  "version": "1.4.0",
-  "versionCode": 5,
-  "defaultGroup": true,
-  "needNotify": false,
+  "summary": "把帧率、渲染精度、抗锯齿、字体选项和游戏语言恢复成「自动简繁切换」或「降低游戏画质」记录的原始设置（支持繁简界面与安全传送回录像店），没有记录时用兜底档位。",
+  "version": "1.5.0",
+  "versionCode": 6,
   "author": {
     "name": "kinggod899,PoorKid1112",
     "url": "https://github.com/kinggod899"
@@ -14,12 +12,12 @@
   "cover": "cover.png",
   "risk": [
     "automation",
+    "ocr",
     "filesystem"
   ],
   "compatibility": {
     "minAppVersion": "2.0.0",
     "minCoreApiVersion": 1,
     "python": ">=3.11"
-  },
-  "apps": []
+  }
 }

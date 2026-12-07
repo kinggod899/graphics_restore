@@ -65,3 +65,12 @@ class GraphicsRestoreConfig(ApplicationConfig):
     @fallback_font.setter
     def fallback_font(self, new_value: str) -> None:
         self.update('fallback_font', new_value)
+
+    @property
+    def fallback_language(self) -> str:
+        """完全没有原始记录时恢复的游戏语言，空串表示不修改语言。"""
+        return self.get('fallback_language', '')
+
+    @fallback_language.setter
+    def fallback_language(self, new_value: str) -> None:
+        self.update('fallback_language', new_value)
